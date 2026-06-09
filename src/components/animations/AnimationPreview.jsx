@@ -18,6 +18,10 @@ function AnimationPreview({ animationType, duration }) {
     setPreviewItems(sampleData)
   }, [])
 
+  useEffect(() => {
+    setIsPreviewing(false)
+  }, [animationType])
+
   const handlePreview = () => {
     setIsPreviewing(true)
   }
