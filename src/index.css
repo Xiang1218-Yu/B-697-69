@@ -97,4 +97,13 @@
       box-shadow: 0 0 30px rgba(59, 130, 246, 0.6);
     }
   }
+
+  @keyframes danmaku-fly {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-1000px);
+    }
+  }
 }

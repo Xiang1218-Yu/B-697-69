@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef } from 'react'
-
-const SPEED_OPTIONS = [
-  { label: '快速', value: 50 },
-  { label: '中速', value: 150 },
-  { label: '慢速', value: 300 },
-]
+import AnimationStage from './AnimationStage.jsx'
+import AnimationSelector from './AnimationSelector.jsx'
+import DurationControl from './DurationControl.jsx'
+import AnimationPreview from './AnimationPreview.jsx'
+import { ANIMATION_TYPES } from '../animations/index.js'
 
 const QUANTITY_OPTIONS = [1, 2, 3, 5, 10]
+const DEFAULT_DURATION = 3000
+const FRAME_INTERVAL = 100 // 单帧滚动节奏（毫秒）
 
 function LotterySystem() {
   const [data, setData] = useState([])
@@ -14,16 +15,15 @@ function LotterySystem() {
   const [isDrawing, setIsDrawing] = useState(false)
   const [results, setResults] = useState([])
   const [currentDisplay, setCurrentDisplay] = useState(null)
-  const [speed, setSpeed] = useState(150) // 中速
   const [quantity, setQuantity] = useState(1)
-  const [customSpeed, setCustomSpeed] = useState(150)
-  const [useCustomSpeed, setUseCustomSpeed] = useState(false)
   const [availableCount, setAvailableCount] = useState(0)
-  
+  const [animationType, setAnimationType] = useState('scroll')
+  const [duration, setDuration] = useState(DEFAULT_DURATION)
+  const [previewOpen, setPreviewOpen] = useState(false)
+
   const animationRef = useRef(null)
   const availableItemsRef = useRef([])
 
-  // 加载数据
   useEffect(() => {
     loadData()
   }, [])
@@ -31,11 +31,9 @@ function LotterySystem() {
   const loadData = async () => {
     try {
       setLoading(true)
-      // 动态加载 data.js
       const script = document.createElement('script')
       script.src = '/data.js'
       script.onload = () => {
-        // 等待一下确保数据已加载到 window
         setTimeout(() => {
           const lotteryData = window.lotteryData || []
           if (lotteryData.length === 0) {
@@ -60,7 +58,6 @@ function LotterySystem() {
     }
   }
 
-  // 随机抽取
   const drawLottery = () => {
     if (isDrawing || availableCount === 0) return
 
@@ -70,20 +67,15 @@ function LotterySystem() {
 
     const available = [...availableItemsRef.current]
     const targetQuantity = Math.min(quantity, available.length)
-    const currentSpeed = useCustomSpeed ? customSpeed : speed
-
-    let iteration = 0
-    const maxIterations = 30 + Math.floor(Math.random() * 20) // 30-50次滚动
+    const startedAt = Date.now()
 
     const animate = () => {
-      if (iteration < maxIterations) {
-        // 随机显示一个候选项
+      const elapsed = Date.now() - startedAt
+      if (elapsed < duration) {
         const randomIndex = Math.floor(Math.random() * available.length)
         setCurrentDisplay(available[randomIndex])
-        iteration++
-        animationRef.current = setTimeout(animate, currentSpeed)
+        animationRef.current = setTimeout(animate, FRAME_INTERVAL)
       } else {
-        // 动画结束，确定最终结果
         const finalResults = []
         const tempAvailable = [...available]
 
@@ -94,9 +86,8 @@ function LotterySystem() {
           finalResults.push(selectedItem)
         }
 
-        // 从可用列表中移除已选中的项
-        finalResults.forEach(item => {
-          const index = availableItemsRef.current.findIndex(d => d.id === item.id)
+        finalResults.forEach((item) => {
+          const index = availableItemsRef.current.findIndex((d) => d.id === item.id)
           if (index > -1) {
             availableItemsRef.current.splice(index, 1)
           }
@@ -104,7 +95,7 @@ function LotterySystem() {
 
         setResults(finalResults)
         setAvailableCount(availableItemsRef.current.length)
-        setCurrentDisplay(null)
+        setCurrentDisplay(finalResults[0] || null)
         setIsDrawing(false)
       }
     }
@@ -112,7 +103,6 @@ function LotterySystem() {
     animate()
   }
 
-  // 重置
   const reset = () => {
     if (animationRef.current) {
       clearTimeout(animationRef.current)
@@ -124,7 +114,6 @@ function LotterySystem() {
     setAvailableCount(data.length)
   }
 
-  // 再次抽签（不清空已选）
   const drawAgain = () => {
     if (availableCount === 0) {
       alert('所有候选项已被抽完，请重置后重新开始！')
@@ -133,17 +122,17 @@ function LotterySystem() {
     drawLottery()
   }
 
+  const currentAnimMeta = ANIMATION_TYPES.find((t) => t.key === animationType)
+
   return (
     <div className="h-screen overflow-hidden flex flex-col relative">
-      {/* 背景装饰 */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute top-0 left-1/4 w-96 h-96 bg-blue-400 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-pulse"></div>
         <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-orange-400 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-pulse" style={{ animationDelay: '1s' }}></div>
       </div>
-      
-      <div className="flex-1 overflow-hidden px-4 sm:px-6 py-4 relative z-10">
-        <div className="h-full flex flex-col max-w-7xl mx-auto">
-          {/* 标题区域 - 美化版 */}
+
+      <div className="flex-1 overflow-auto px-4 sm:px-6 py-4 relative z-10">
+        <div className="min-h-full flex flex-col max-w-7xl mx-auto">
           <header className="text-center mb-4 flex-shrink-0">
             <div className="inline-block mb-2">
               <h1 className="text-3xl sm:text-4xl font-extrabold bg-gradient-to-r from-blue-600 via-purple-600 to-orange-600 bg-clip-text text-transparent text-shadow-lg mb-2">
@@ -156,7 +145,6 @@ function LotterySystem() {
             </p>
           </header>
 
-          {/* 数据加载状态 */}
           {loading ? (
             <div className="flex-1 flex items-center justify-center">
               <div className="text-center">
@@ -169,9 +157,7 @@ function LotterySystem() {
             </div>
           ) : (
             <div className="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-3 min-h-0">
-              {/* 左侧：统计信息和操作区域 */}
               <div className="lg:col-span-2 flex flex-col space-y-3 min-h-0">
-                {/* 统计信息 - 美化版 */}
                 <div className="relative overflow-hidden rounded-xl shadow-xl p-4 flex-shrink-0 shine-effect">
                   <div className="absolute inset-0 bg-gradient-to-r from-blue-600 via-purple-600 to-orange-600 opacity-90"></div>
                   <div className="absolute inset-0 bg-gradient-to-br from-white/20 to-transparent"></div>
@@ -193,67 +179,52 @@ function LotterySystem() {
                   </div>
                 </div>
 
-                {/* 操作区域 - 美化版 */}
                 <section className="glass-dark rounded-xl shadow-xl p-4 flex-1 flex flex-col min-h-0 border border-gray-100">
                   <div className="flex items-center gap-2 mb-3 flex-shrink-0">
                     <div className="w-1 h-6 bg-gradient-to-b from-blue-500 to-orange-500 rounded-full"></div>
                     <h2 className="text-base font-bold text-gray-800">抽签设置</h2>
                   </div>
-                  
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3 flex-shrink-0">
-                    {/* 滚动速度设置 */}
+
+                  <div className="space-y-3 mb-3 flex-shrink-0">
+                    {/* 动画类型 */}
                     <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-2">
-                        滚动速度
-                      </label>
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap gap-2">
-                          {SPEED_OPTIONS.map((option) => (
-                            <button
-                              key={option.value}
-                              onClick={() => {
-                                setSpeed(option.value)
-                                setUseCustomSpeed(false)
-                              }}
-                              disabled={isDrawing}
-                              className={`px-4 py-2 text-xs rounded-lg font-semibold transition-all duration-300 button-active ${
-                                !useCustomSpeed && speed === option.value
-                                  ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow-lg shadow-blue-500/50 scale-105'
-                                  : 'bg-gray-100 text-gray-700 hover:bg-gradient-to-r hover:from-blue-50 hover:to-purple-50 hover:shadow-md border border-gray-200'
-                              } ${isDrawing ? 'opacity-50 cursor-not-allowed' : ''}`}
-                            >
-                              {option.label}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            id="customSpeed"
-                            checked={useCustomSpeed}
-                            onChange={(e) => setUseCustomSpeed(e.target.checked)}
-                            disabled={isDrawing}
-                            className="w-3 h-3 text-primary-600 rounded focus:ring-primary-500"
-                          />
-                          <label htmlFor="customSpeed" className="text-xs text-gray-700">
-                            自定义
-                          </label>
-                          {useCustomSpeed && (
-                            <input
-                              type="number"
-                              min="30"
-                              max="1000"
-                              value={customSpeed}
-                              onChange={(e) => setCustomSpeed(Number(e.target.value))}
-                              disabled={isDrawing}
-                              className="w-20 px-2 py-1 text-xs border border-gray-300 rounded-md focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                            />
-                          )}
-                        </div>
+                      <div className="flex items-center justify-between mb-2">
+                        <label className="text-xs font-medium text-gray-700">
+                          动画效果
+                          <span className="ml-2 text-gray-400">{currentAnimMeta?.description}</span>
+                        </label>
+                        <button
+                          onClick={() => setPreviewOpen(true)}
+                          disabled={isDrawing || data.length === 0}
+                          className={`text-xs px-3 py-1 rounded-md font-semibold transition-all button-active ${
+                            isDrawing || data.length === 0
+                              ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                              : 'bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow hover:scale-105'
+                          }`}
+                        >
+                          👀 预览
+                        </button>
                       </div>
+                      <AnimationSelector
+                        value={animationType}
+                        onChange={setAnimationType}
+                        disabled={isDrawing}
+                      />
                     </div>
 
-                    {/* 抽选数量设置 */}
+                    {/* 动画时长 */}
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-2">
+                        动画时长
+                      </label>
+                      <DurationControl
+                        value={duration}
+                        onChange={setDuration}
+                        disabled={isDrawing}
+                      />
+                    </div>
+
+                    {/* 抽选数量 */}
                     <div>
                       <label className="block text-xs font-medium text-gray-700 mb-2">
                         抽选数量
@@ -280,7 +251,6 @@ function LotterySystem() {
                     </div>
                   </div>
 
-                  {/* 操作按钮 - 美化版 */}
                   <div className="flex flex-wrap gap-3 justify-center flex-shrink-0 mt-auto pt-3">
                     <button
                       onClick={drawLottery}
@@ -319,32 +289,32 @@ function LotterySystem() {
                 </section>
               </div>
 
-              {/* 右侧：抽签动画和结果展示 */}
               <div className="lg:col-span-1 flex flex-col min-h-0 space-y-3">
-                {/* 抽签动画展示区域 - 美化版 */}
                 {(isDrawing || currentDisplay) ? (
-                  <section className="relative overflow-hidden rounded-xl shadow-2xl p-5 flex-shrink-0 pulse-glow border-2 border-blue-300">
+                  <section className="relative overflow-hidden rounded-xl shadow-2xl p-4 flex-shrink-0 pulse-glow border-2 border-blue-300">
                     <div className="absolute inset-0 bg-gradient-to-br from-blue-400 via-purple-400 to-orange-400 opacity-20"></div>
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/10 to-transparent"></div>
-                    <div className="relative text-center">
-                      <h3 className="text-base font-bold text-gray-800 mb-4 flex items-center justify-center gap-2">
+                    <div className="relative">
+                      <h3 className="text-base font-bold text-gray-800 mb-3 flex items-center justify-center gap-2">
                         <span className="animate-spin">🎲</span>
-                        <span>抽签中...</span>
+                        <span>{isDrawing ? '抽签中...' : '抽签结果'}</span>
                       </h3>
-                      {currentDisplay && (
-                        <div className="inline-block glass-dark rounded-xl shadow-2xl p-6 card-hover border-2 border-white/50">
-                          <div className="text-5xl font-extrabold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent mb-2 drop-shadow-lg">
-                            {currentDisplay.number}
-                          </div>
-                          <div className="text-xl font-bold text-gray-800">
-                            {currentDisplay.name}
-                          </div>
-                        </div>
-                      )}
+                      <AnimationStage
+                        animationType={animationType}
+                        items={data}
+                        currentDisplay={currentDisplay}
+                      />
                     </div>
                   </section>
-                ) : results.length > 0 ? (
-                  /* 结果展示区域 - 美化版 */
+                ) : (
+                  <div className="glass-dark rounded-xl shadow-xl p-6 flex items-center justify-center flex-shrink-0 border border-gray-100">
+                    <div className="text-center">
+                      <div className="text-4xl mb-3 animate-bounce">🎯</div>
+                      <p className="text-sm text-gray-500 font-medium">等待抽签结果...</p>
+                    </div>
+                  </div>
+                )}
+
+                {results.length > 0 && (
                   <section className="glass-dark rounded-xl shadow-xl p-4 flex-1 flex flex-col min-h-0 border border-gray-100">
                     <div className="flex items-center justify-center gap-2 mb-3 flex-shrink-0">
                       <div className="w-1 h-5 bg-gradient-to-b from-orange-500 to-pink-500 rounded-full"></div>
@@ -385,16 +355,8 @@ function LotterySystem() {
                       ))}
                     </div>
                   </section>
-                ) : (
-                  <div className="glass-dark rounded-xl shadow-xl p-6 flex items-center justify-center flex-1 min-h-0 border border-gray-100">
-                    <div className="text-center">
-                      <div className="text-4xl mb-3 animate-bounce">🎯</div>
-                      <p className="text-sm text-gray-500 font-medium">等待抽签结果...</p>
-                    </div>
-                  </div>
                 )}
 
-                {/* 提示信息 */}
                 {availableCount === 0 && results.length > 0 && (
                   <div className="bg-gradient-to-r from-yellow-50 to-orange-50 border-l-4 border-orange-400 p-3 rounded-lg flex-shrink-0 shadow-md">
                     <p className="text-xs text-orange-800 font-medium flex items-center gap-2">
@@ -408,6 +370,15 @@ function LotterySystem() {
           )}
         </div>
       </div>
+
+      {previewOpen && (
+        <AnimationPreview
+          animationType={animationType}
+          duration={duration}
+          items={data}
+          onClose={() => setPreviewOpen(false)}
+        />
+      )}
     </div>
   )
 }
